@@ -42,6 +42,10 @@ never deletes anything from the bucket. Its helper steps are in
      changed manifests and player files, the indexes last.
      Stories that failed have no manifest, so the next run builds them again; their errors are in the job summary.
 
+After a successful run the `notify` job dispatches `story-site-updated` to `StarMoe-org/moenotes`; its story playback
+audit then loads only the stories new or changed since its last run. A dry run does not notify; a run with nothing new
+dispatches an audit that finds nothing.
+
 Triggers: `repository_dispatch` `masterdata-updated` (moenotes-masterdata-sync sends it when a region serves a new
 snapshot: `dispatch_repositories`), a daily schedule (03:23 UTC) in case a dispatch was missed, and
 `workflow_dispatch`:
@@ -67,6 +71,7 @@ Repository secrets (Settings → Secrets and variables → Actions → Secrets):
 | `NNNOTES_BUNDLE_NONCE_SEED` | `[bundle] nonce_seed` |
 | `PLAYFETCH_CREDENTIALS` | the whole `credentials.json` of `playfetch login` (the account that can pull `com.bilibili.sirius`) |
 | `STORY_S3_ACCESS_KEY`, `STORY_S3_SECRET_KEY` | an S3 key that can list, read and write the bucket |
+| `MOENOTES_DISPATCH_TOKEN` | optional: a token with **Contents: Read and write** on `StarMoe-org/moenotes`; the `notify` job dispatches `story-site-updated` to it after a publish. Without it the job warns and skips |
 
 Repository variables (optional; the defaults are the StarMoe site): `STORY_S3_ENDPOINT` (`https://storage.bdon.moe`),
 `STORY_S3_BUCKET` (`moenotes`), `STORY_S3_PREFIX` (empty: the bucket root; the hk-tw-mo site), `STORY_S3_PREFIX_JP` (`jp`), `MASTERDATA_BASE_URL`

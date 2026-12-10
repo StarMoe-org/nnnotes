@@ -11,6 +11,10 @@ name: Story site
 # region starts serving a new master snapshot: those regions build; a daily schedule catches a missed dispatch (every
 # region); workflow_dispatch builds one region or all, given stories (with `force`: again) or does a dry run.
 # The regions: repository variable STORY_REGIONS (default "hk-tw-mo jp"). docs: .github/STORY_SITE.md
+#
+# After a successful run it dispatches `story-site-updated` to StarMoe-org/moenotes, whose story playback audit
+# checks only the stories new or changed since its last run. MOENOTES_DISPATCH_TOKEN is a token with contents: write
+# on moenotes; without it the notify step warns and skips.
 
 on:
   repository_dispatch:
@@ -74,3 +78,19 @@ jobs:
       force: ${{ github.event.inputs.force == 'true' }}
       dry_run: ${{ github.event.inputs.dry_run == 'true' }}
     secrets: inherit
+
+  notify:
+    needs: site
+    if: needs.site.result == 'success' && github.event.inputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Notify moenotes to audit the new stories
+        env:
+          GH_TOKEN: ${{ secrets.MOENOTES_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning title=moenotes dispatch token missing::Set the MOENOTES_DISPATCH_TOKEN secret to notify moenotes after a publish"
+            exit 0
+          fi
+          gh api --method POST repos/StarMoe-org/moenotes/dispatches -f event_type=story-site-updated
