@@ -3,7 +3,7 @@ import zipfile
 import pytest
 
 import synth
-from nnnotes.addressables import BundleKey, browse, decrypt, parse, remote_path
+from nnnotes.addressables import BundleKey, browse, decrypt, parse, remote_path, remote_url
 from nnnotes.catalog import APK_OFFSET_BASE, Catalog
 
 KEY = BundleKey(synth.BUNDLE_KEY, synth.BUNDLE_SEED)
@@ -41,6 +41,15 @@ def test_remote_path():
     assert remote_path("https://example.invalid/asset/Android/x.bundle") == "/asset/Android/x.bundle"
     assert remote_path("Assets/Game/x.prefab") is None
     assert remote_path(synth.local("x.bundle")) is None
+
+
+def test_remote_url_quotes_the_path():
+    alarm = "https://dummy.net/asset/Android/cri_assets_cri/sound/sound_se_adv_alarm _clock_loop"
+    assert remote_url("https://cdn.example/prod/tw/", alarm) == \
+        "https://cdn.example/prod/tw/asset/Android/cri_assets_cri/sound/sound_se_adv_alarm%20_clock_loop"
+    assert remote_url("https://cdn.example/", synth.remote("a_01.bundle")) == "https://cdn.example/asset/Android/a_01.bundle"
+    with pytest.raises(ValueError):
+        remote_url("https://cdn.example/", "Assets/Game/x.prefab")
 
 
 # ---------------------------------------------------------------- catalog
@@ -201,6 +210,40 @@ def test_downloads_keep_one_connection_per_thread(monkeypatch):
         assert catalog.download(f"{base}/d") == b"/d" * 1000 and len(connections) == n + 1   # (a 404 is not kept)
         catalog._KEPT.conns[("http", f"127.0.0.1:{srv.server_port}")].sock.close()          # gone stale
         assert catalog.download(f"{base}/e") == b"/e" * 1000 and len(connections) == n + 2
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_fetch_raw_quotes_a_space_in_the_asset_path(tmp_path, monkeypatch):
+    import http.server
+    import threading
+    from nnnotes import catalog
+    for v in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setattr(catalog.urllib.request, "getproxies", lambda: {})
+    paths = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            paths.append(self.path)
+            body = b"alarm"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    internal_id = "https://dummy.net/asset/Android/cri_assets_cri/sound/sound_se_adv_alarm _clock_loop"
+    data = synth.CatalogWriter().build([("Sound/Alarm", internal_id, [])])
+    try:
+        cat = Catalog(data, tmp_path / "cache", cdn=f"http://127.0.0.1:{srv.server_port}/prod/tw")
+        assert cat.fetch_raw({"internal_id": internal_id}).read_bytes() == b"alarm"
+        assert paths == ["/prod/tw/asset/Android/cri_assets_cri/sound/sound_se_adv_alarm%20_clock_loop"]
     finally:
         srv.shutdown()
         srv.server_close()

@@ -85,6 +85,15 @@ def remote_path(internal_id: str) -> str | None:
     return slash + path
 
 
+def remote_url(cdn: str, internal_id: str) -> str:
+    """The CDN URL of a remote location: the base plus its path, percent-encoded so a request line can carry it
+    (the international catalog names a few files with a space)."""
+    path = remote_path(internal_id)
+    if path is None:
+        raise ValueError(f"not a remote location: {internal_id}")
+    return cdn.rstrip("/") + quote(path, safe="/!$&'()*+,;=:@[]-._~")
+
+
 def parse(data: bytes) -> list[dict]:
     """Every location of a binary catalog: {offset, primary_key, internal_id, dependencies (location offsets)}."""
     data = catalog_bytes(data)
@@ -409,7 +418,7 @@ class Handler(BaseHTTPRequestHandler):
                     from .catalog import Bundle
                     data = cat.fetch(Bundle(int(ident), entry["internal_id"], name, True)).read_bytes()
                 else:
-                    with urlopen(region.cdn + remote_path(entry["internal_id"]), timeout=60) as response:
+                    with urlopen(remote_url(region.cdn, entry["internal_id"]), timeout=60) as response:
                         data = decrypt(response.read(), name, self.server.bundle_key)
             except (GameApiError, ConfigError, ValueError):
                 self.send_error(502, "Resource could not be downloaded")
