@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .apkset import ApkSet
-from .addressables import REMOTE_PREFIX, BundleKey, decrypt, parse, parse_locations, remote_path
+from .addressables import REMOTE_PREFIX, BundleKey, decrypt, parse, parse_locations, remote_path, remote_url
 from .cache import write_atomic as _write_atomic
 from .config import ConfigError, apk_missing, check_catalog_version
 
@@ -317,7 +317,7 @@ class Catalog:
         cdn = self._setting("cdn", name)
         if not cdn:
             raise RuntimeError(f"{name} not cached and no CDN base given")
-        return cdn.rstrip("/") + remote_path(internal_id)
+        return remote_url(cdn, internal_id)
 
     def _download(self, url):
         if self.source is not None:
