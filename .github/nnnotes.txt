@@ -1,3 +1,4 @@
 # The nnnotes release the publishing workflows install: music-data with its deck model (the extra deck, which
 # pins one ournotes-deck release) and the story site with the open fonts (the extra fonts).
-nnnotes[deck,fonts]==0.2.7
+# Temporary: 0.2.7 + the remote asset URL encoding fix (release/0.2-remote-url-fix) until a release carries it.
+nnnotes[deck,fonts] @ git+https://github.com/StarMoe-org/nnnotes.git@13b401d3df6db74c265a11f314d8b11ccee9efdb
